@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  password        String
+  role            String    // superadmin, ketua, sekretaris, bendahara, pengurus, anggota
+  status          String    @default("active") // active, inactive
+  nim             String?
+  phone           String?
+  division        String?
+  avatarUrl       String?
+  joinDate        DateTime  @default(now())
+  lastLogin       DateTime?
+  loginAttempts   Int       @default(0)
+  lockedUntil     DateTime?
+  refreshToken    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  suratMasuk        SuratMasuk[]       @relation("SuratMasukCreator")
+  suratKeluar       SuratKeluar[]      @relation("SuratKeluarCreator")
+  proposals         Proposal[]         @relation("ProposalSubmitter")
+  lpjs              LPJ[]              @relation("LPJSubmitter")
+  arsipItems        ArsipItem[]
+  notifications     Notification[]
+  dispositions      Disposition[]      @relation("DispositionRecipient")
+  dispositionsAssigned Disposition[]   @relation("DispositionAssigner")
+  approvalSteps     ApprovalStep[]
+  activityLogs      ActivityLog[]
+}
+
+model SuratMasuk {
+  id              String    @id @default(cuid())
+  nomorAgenda     Int
+  nomorSurat      String
+  tanggalSurat    DateTime
+  tanggalTerima   DateTime
+  asalSurat       String
+  tujuanSurat     String
+  perihal         String
+  klasifikasi     String    // biasa, penting, rahasia
+  keterangan      String?
+  status          String    @default("diterima")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  createdBy       String
+  creator         User      @relation("SuratMasukCreator", fields: [createdBy], references: [id])
+
+  dispositions    Disposition[]
+  attachments     FileAttachment[] @relation("SuratMasukAttachment")
+}
+
+model Disposition {
+  id              String    @id @default(cuid())
+  instructions    String?
+  deadlineDate    DateTime?
+  createdAt       DateTime  @default(now())
+
+  suratMasukId    String
+  suratMasuk      SuratMasuk @relation(fields: [suratMasukId], references: [id])
+
+  assignedToId    String
+  assignedTo      User      @relation("DispositionRecipient", fields: [assignedToId], references: [id])
+
+  assignedById    String
+  assignedBy      User      @relation("DispositionAssigner", fields: [assignedById], references: [id])
+}
+
+model SuratKeluar {
+  id              String    @id @default(cuid())
+  nomorSurat      String?
+  tanggal         DateTime  @default(now())
+  tujuan          String
+  perihal         String
+  jenisSurat      String?
+  isiRingkas      String
+  rejectionReason String?
+  status          String    @default("draft")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  createdBy       String
+  creator         User      @relation("SuratKeluarCreator", fields: [createdBy], references: [id])
+
+  attachments     FileAttachment[] @relation("SuratKeluarAttachment")
+  approvalTimeline ApprovalStep[]
+}
+
+model Proposal {
+  id                String    @id @default(cuid())
+  judul             String
+  divisi            String
+  tanggalMulai      DateTime
+  tanggalSelesai    DateTime
+  lokasi            String?
+  deskripsi         String
+  targetPeserta     Int?
+  tujuan            String
+  susunanAcara      String?
+  sumberDana        String?
+  totalAnggaran     Float     @default(0)
+  rejectionReason   String?
+  status            String    @default("draft")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  submittedBy       String
+  submitter         User      @relation("ProposalSubmitter", fields: [submittedBy], references: [id])
+
+  anggaranItems     AnggaranItem[]
+  attachments       FileAttachment[] @relation("ProposalAttachment")
+  approvalTimeline  ApprovalStep[]
+  lpj               LPJ[]
+}
+
+model AnggaranItem {
+  id          String  @id @default(cuid())
+  uraian      String
+  volume      Int     @default(1)
+  satuan      String  @default("unit")
+  hargaSatuan Float
+  jumlah      Float
+  proposalId  String
+  proposal    Proposal @relation(fields: [proposalId], references: [id])
+}
+
+model LPJ {
+  id                  String    @id @default(cuid())
+  judul               String
+  deskripsi           String
+  tanggalPelaksanaan  DateTime
+  lokasi              String?
+  jumlahPeserta       Int
+  capaian             String
+  hambatan            String?
+  totalRencana        Float     @default(0)
+  totalRealisasi      Float     @default(0)
+  selisihAnggaran     Float     @default(0)
+  rejectionReason     String?
+  status              String    @default("draft")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  proposalId          String?
+  proposal            Proposal? @relation(fields: [proposalId], references: [id])
+
+  submittedBy         String
+  submitter           User      @relation("LPJSubmitter", fields: [submittedBy], references: [id])
+
+  realisasiAnggaran   RealisasiAnggaran[]
+  dokumentasi         FileAttachment[] @relation("LPJDokumentasi")
+  dokumenLpj          FileAttachment[] @relation("LPJDokumen")
+  buktiPengeluaran    FileAttachment[] @relation("LPJBukti")
+  approvalTimeline    ApprovalStep[]
+}
+
+model RealisasiAnggaran {
+  id        String  @id @default(cuid())
+  uraian    String
+  rencana   Float   @default(0)
+  realisasi Float   @default(0)
+  selisih   Float   @default(0)
+  keterangan String?
+  lpjId     String
+  lpj       LPJ     @relation(fields: [lpjId], references: [id])
+}
+
+model ArsipItem {
+  id              String    @id @default(cuid())
+  namaDokumen     String
+  kategori        String
+  deskripsi       String?
+  tanggalDokumen  DateTime?
+  tags            String?
+  fileName        String
+  fileUrl         String
+  fileSize        Int
+  fileType        String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  uploadedBy      String
+  uploader        User      @relation(fields: [uploadedBy], references: [id])
+}
+
+model FileAttachment {
+  id          String   @id @default(cuid())
+  name        String
+  url         String
+  size        Int
+  type        String
+  uploadedAt  DateTime @default(now())
+
+  suratMasukId  String?
+  suratMasuk    SuratMasuk?  @relation("SuratMasukAttachment", fields: [suratMasukId], references: [id])
+
+  suratKeluarId String?
+  suratKeluar   SuratKeluar? @relation("SuratKeluarAttachment", fields: [suratKeluarId], references: [id])
+
+  proposalId    String?
+  proposal      Proposal?    @relation("ProposalAttachment", fields: [proposalId], references: [id])
+
+  lpjDokumentasiId String?
+  lpjDokumentasi   LPJ?       @relation("LPJDokumentasi", fields: [lpjDokumentasiId], references: [id])
+
+  lpjDokumenId   String?
+  lpjDokumen     LPJ?        @relation("LPJDokumen", fields: [lpjDokumenId], references: [id])
+
+  lpjBuktiId     String?
+  lpjBukti       LPJ?        @relation("LPJBukti", fields: [lpjBuktiId], references: [id])
+}
+
+model ApprovalStep {
+  id          String    @id @default(cuid())
+  stepName    String
+  status      String    @default("pending")
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  actorId     String?
+  actor       User?     @relation(fields: [actorId], references: [id])
+
+  suratKeluarId String?
+  suratKeluar   SuratKeluar? @relation(fields: [suratKeluarId], references: [id])
+
+  proposalId    String?
+  proposal      Proposal?    @relation(fields: [proposalId], references: [id])
+
+  lpjId         String?
+  lpj           LPJ?         @relation(fields: [lpjId], references: [id])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  type        String
+  title       String
+  message     String
+  link        String?
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+}
+
+model ActivityLog {
+  id          String    @id @default(cuid())
+  action      String
+  target      String
+  targetId    String?
+  changes     String?
+  createdAt   DateTime  @default(now())
+
+  actorId     String?
+  actor       User?     @relation(fields: [actorId], references: [id])
+}
+
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
